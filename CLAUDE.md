@@ -44,7 +44,7 @@ KitchenStack/
 │   └── templates/
 │       └── kitchen.service.j2 # Systemd service unit (templated)
 ├── flake.nix                  # Nix dev shell (ansible, sops, go-task)
-├── Taskfile.yml               # Task runner (bootstrap, deploy, restore, migrate)
+├── Taskfile.yml               # Task runner (bootstrap, deploy, restore, migrate, dev)
 ├── docker-compose.yml         # Base config (common + app services)
 ├── docker-compose.dev.yml     # Dev overlay (Vite HMR)
 ├── docker-compose.prod.yml    # Prod overrides (pre-built images)
@@ -202,13 +202,10 @@ docker compose down
 
 ```bash
 # Start dev mode (Vite HMR - no rebuild needed for changes)
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
-
-# Watch Vite dev server logs
-docker compose -f docker-compose.yml -f docker-compose.dev.yml logs -f frostbyte_client_dev
+task dev
 
 # Stop dev mode
-docker compose -f docker-compose.yml -f docker-compose.dev.yml down
+task dev:stop
 ```
 
 **How it works:**
@@ -306,7 +303,7 @@ Two modes available:
 - Builds Elm on each `docker compose up --build`
 - Best for testing production-like builds
 
-**Hot reload mode** (`docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d`):
+**Hot reload mode** (`task dev`):
 - Runs Vite dev server with HMR
 - Instant browser refresh on file changes (no rebuild needed)
 - Best for active development
@@ -337,7 +334,7 @@ Both modes use named volumes (`frostbyte_client_node_modules`, `labelmaker_clien
 - `deploy/restore.yml` - Ansible playbook: disaster recovery data restore
 - `deploy/migrate.yml` - Ansible playbook: run all migration scripts
 - `deploy/templates/kitchen.service.j2` - Systemd service unit template
-- `Taskfile.yml` - Task runner entry points (bootstrap, deploy, restore)
+- `Taskfile.yml` - Task runner entry points (bootstrap, deploy, restore, dev)
 - `flake.nix` - Nix dev shell (ansible, sops, go-task)
 
 ## Secrets Management

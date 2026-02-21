@@ -4,6 +4,16 @@
     auto_https off
 }
 
+(cors) {
+    header Access-Control-Allow-Origin "*"
+    header Access-Control-Allow-Methods "GET, POST, OPTIONS, PATCH, DELETE"
+    header Access-Control-Allow-Headers "*"
+    header Access-Control-Max-Age "3600"
+
+    @preflight method OPTIONS
+    respond @preflight 204
+}
+
 # =============================================================================
 # FrostByte (:80)
 # =============================================================================
@@ -24,10 +34,14 @@
 
     # Proxy PostgREST API requests (pinned to frostbyte_api schema)
     handle /api/db/* {
+        import cors
         uri strip_prefix /api/db
         reverse_proxy postgrest:3000 {
             header_up Accept-Profile frostbyte_api
             header_up Content-Profile frostbyte_api
+            header_up -Authorization
+            header_down -Access-Control-Allow-Origin
+            header_down -Access-Control-Expose-Headers
         }
     }
 
@@ -72,10 +86,14 @@
 
     # Proxy PostgREST API requests (pinned to labelmaker_api schema)
     handle /api/db/* {
+        import cors
         uri strip_prefix /api/db
         reverse_proxy postgrest:3000 {
             header_up Accept-Profile labelmaker_api
             header_up Content-Profile labelmaker_api
+            header_up -Authorization
+            header_down -Access-Control-Allow-Origin
+            header_down -Access-Control-Expose-Headers
         }
     }
 
