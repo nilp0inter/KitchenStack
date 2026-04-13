@@ -204,6 +204,7 @@ services:
     build:
       context: ./common/backup
     container_name: kitchen_gobackup
+    restart: unless-stopped
     ports:
       - "2703:2703"
     environment:
