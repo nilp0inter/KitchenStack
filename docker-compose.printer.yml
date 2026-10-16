@@ -1,0 +1,30 @@
+# Standalone production compose definition for dedicated printer service on Raspberry Pi
+# Preserves existing project name (kitchenstack) and network (kitchen_network)
+# so preparation can coexist with the legacy full stack.
+services:
+  printer_service:
+    image: ghcr.io/nilp0inter/kitchen-printer@sha256:ece3d17925c0edd06b4977feb01886545e6dcd307079d538a358bc6e2509c2f8
+    container_name: kitchen_printer
+    restart: unless-stopped
+    ports:
+      - "${PRINTER_BIND_ADDRESS:-10.40.8.32}:18000:8000"
+    device_cgroup_rules:
+      - 'c 189:* rwm'
+    environment:
+      DRY_RUN: "false"
+      APP_HOST: localhost
+      PRINTER_MODEL: QL-800
+      PRINTER_TAPE: "62"
+      BROTHER_QL_MODEL: "QL-800"
+      BROTHER_QL_PRINTER: "usb://0x04f9:0x209b"
+    volumes:
+      - /dev/bus/usb:/dev/bus/usb
+      - /run/udev:/run/udev:ro
+      - ./labels_output:/app/labels_output
+    networks:
+      - kitchen_network
+
+networks:
+  kitchen_network:
+    name: kitchenstack_kitchen_network
+    driver: bridge

@@ -1,5 +1,5 @@
 ---
-- name: Provision a fresh Raspberry Pi
+- name: Provision a fresh Raspberry Pi as KitchenStack Printer Node
   hosts: pi
   gather_facts: false
 
@@ -11,23 +11,9 @@
           - docker.io
           - docker-compose-plugin
           - git
+          - iptables
         state: present
         update_cache: true
-
-    - name: Check if sops is installed
-      ansible.builtin.command:
-        cmd: sops --version
-      register: sops_check
-      changed_when: false
-      failed_when: false
-
-    - name: Install sops from GitHub releases
-      become: true
-      ansible.builtin.get_url:
-        url: https://github.com/getsops/sops/releases/download/v3.11.0/sops-v3.11.0.linux.arm64
-        dest: /usr/local/bin/sops
-        mode: "0755"
-      when: sops_check.rc != 0
 
     - name: Add user to docker group
       become: true
@@ -36,27 +22,6 @@
         groups: docker
         append: true
 
-    - name: Create SOPS age key directory
-      ansible.builtin.file:
-        path: ~/.config/sops/age
-        state: directory
-        mode: "0700"
-
-    - name: Decrypt and deploy age key
-      block:
-        - name: Decrypt age key locally (requires yubikey)
-          ansible.builtin.command:
-            cmd: sops -d {{ playbook_dir }}/secrets/age-key.sops
-          delegate_to: localhost
-          register: age_key_plaintext
-          changed_when: false
-
-        - name: Write age key to Pi
-          ansible.builtin.copy:
-            content: "{{ age_key_plaintext.stdout }}\n"
-            dest: ~/.config/sops/age/keys.txt
-            mode: "0600"
-
     - name: Clone repository
       ansible.builtin.git:
         repo: https://github.com/nilp0inter/KitchenStack.git
@@ -64,7 +29,48 @@
         version: main
         update: false
 
-    - name: Install systemd service
+    - name: Create printer deployment directories
+      become: true
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - /usr/local/libexec
+        - /etc/systemd/system/docker.service.d
+
+    - name: Install printer firewall rules
+      become: true
+      ansible.builtin.template:
+        src: templates/kitchen-printer-firewall.sh.j2
+        dest: /usr/local/libexec/kitchen-printer-firewall
+        mode: "0755"
+
+    - name: Order Docker after printer firewall
+      become: true
+      ansible.builtin.template:
+        src: templates/docker-printer-firewall.conf.j2
+        dest: /etc/systemd/system/docker.service.d/kitchen-printer-firewall.conf
+        mode: "0644"
+      notify: Reload systemd
+
+    - name: Install firewall protection systemd service
+      become: true
+      ansible.builtin.template:
+        src: templates/kitchen-printer-firewall.service.j2
+        dest: /etc/systemd/system/kitchen-printer-firewall.service
+        mode: "0644"
+      notify: Reload systemd
+
+    - name: Enable and start firewall protection service
+      become: true
+      ansible.builtin.systemd:
+        name: kitchen-printer-firewall
+        enabled: true
+        state: reloaded
+        daemon_reload: true
+
+    - name: Install printer systemd service
       become: true
       ansible.builtin.template:
         src: templates/kitchen.service.j2
@@ -72,32 +78,20 @@
         mode: "0644"
       notify: Reload systemd
 
-    - name: Enable kitchen service
+    - name: Enable printer service
       become: true
       ansible.builtin.systemd:
         name: kitchen
         enabled: true
         daemon_reload: true
 
-    - name: Create persistent volumes
+    - name: Pull printer Docker image
       ansible.builtin.command:
-        cmd: "docker volume create {{ item }}"
-      loop:
-        - kitchen_postgres_data
-        - kitchen_storage_data
-      changed_when: false
-
-    - name: Pull Docker images
-      ansible.builtin.command:
-        cmd: >
-          docker compose
-          -f docker-compose.yml
-          -f docker-compose.prod.yml
-          pull
+        cmd: docker compose -p kitchenstack -f docker-compose.printer.yml pull printer_service
         chdir: "{{ repo_path }}"
       changed_when: true
 
-    - name: Start kitchen service
+    - name: Start printer service
       become: true
       ansible.builtin.systemd:
         name: kitchen

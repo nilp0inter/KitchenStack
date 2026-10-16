@@ -58,6 +58,7 @@ KitchenStack/
 ├── docker-compose.yml             # Base config
 ├── docker-compose.dev.yml         # Dev overlay (Vite HMR)
 ├── docker-compose.prod.yml        # Prod overrides (pre-built images)
+├── docker-compose.printer.yml     # Dedicated standalone printer deployment (Raspberry Pi)
 ├── docker-compose.secrets.yml     # SOPS secrets mapping
 ├── CLAUDE.md                      # Monorepo-level docs
 └── README.md
@@ -84,6 +85,39 @@ KitchenStack/
 
 - `GET /api/printer/health` — Health check
 - `POST /api/printer/print` — Print a label (base64 PNG)
+
+
+## Deployment
+
+Target production layout: the application stack runs on NixOS tachyon.
+The Raspberry Pi (`KitchenLabelPrinter.local`) keeps the USB printer service.
+
+- Standalone compose file: `docker-compose.printer.yml`
+- Systemd units: `kitchen.service` and `kitchen-printer-firewall.service`
+- Printer endpoint: `10.40.8.32:18000`, restricted to tachyon (`10.4.1.4`)
+- Provisioning: `deploy/bootstrap.yml` and `deploy/deploy.yml`
+
+The firewall loads before Docker can publish ports. Its rules affect only
+the dedicated printer endpoint.
+The printer-only deployment does not remove old application containers or data volumes.
+
+During migration preparation, leave the old `kitchen.service` installed.
+Activate the new printer-only unit at final traffic cutover.
+
+### Database maintenance
+
+`task migrate` and `task restore` connect to tachyon, not the Pi.
+The controller needs SSH access as `root@10.4.1.4`.
+CSV restoration also requires the Docker CLI on the controller.
+
+```sh
+task migrate
+task restore FROSTBYTE_CSV=/path/to/frostbyte.csv LABELMAKER_CSV=/path/to/labelmaker.csv
+```
+
+These legacy event imports rebuild projections and can change generated timestamps.
+Use the full encrypted database backup for disaster recovery and server migration.
+
 
 ## License
 

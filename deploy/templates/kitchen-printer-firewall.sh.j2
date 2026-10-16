@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Docker preserves DOCKER-USER; prepare it before Docker publishes any ports.
+if ! /usr/sbin/iptables -S DOCKER-USER >/dev/null 2>&1; then
+    /usr/sbin/iptables -N DOCKER-USER
+fi
+
+# Replace only our chain, atomically. Never flush Docker or user firewall rules.
+/usr/sbin/iptables-restore --noflush <<'RULES'
+*filter
+:KITCHEN-PRINTER - [0:0]
+-F KITCHEN-PRINTER
+-A KITCHEN-PRINTER -s {{ printer_allowed_source }} -j RETURN
+-A KITCHEN-PRINTER -p tcp -j REJECT --reject-with tcp-reset
+COMMIT
+RULES
+
+rule=(-p tcp -m conntrack --ctdir ORIGINAL --ctorigdst '{{ printer_bind_address }}' --ctorigdstport 18000 -j KITCHEN-PRINTER)
+if ! /usr/sbin/iptables -C DOCKER-USER "${rule[@]}" 2>/dev/null; then
+    /usr/sbin/iptables -I DOCKER-USER 1 "${rule[@]}"
+fi

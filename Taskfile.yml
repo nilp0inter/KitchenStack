@@ -2,27 +2,44 @@ version: '3'
 
 tasks:
   bootstrap:
-    desc: Provision a fresh Pi from scratch
+    desc: Provision a dedicated Pi printer node
     dir: deploy
     cmd: ansible-playbook bootstrap.yml
 
   deploy:
-    desc: Deploy latest code to Pi
+    desc: Deploy the Pi printer service
     dir: deploy
     cmd: ansible-playbook deploy.yml
 
   restore:
-    desc: Restore event data from CSV backup
-    dir: deploy
-    cmd: >-
-      ansible-playbook restore.yml
-      {{if .FROSTBYTE_CSV}}-e frostbyte_csv={{.FROSTBYTE_CSV}}{{end}}
-      {{if .LABELMAKER_CSV}}-e labelmaker_csv={{.LABELMAKER_CSV}}{{end}}
+    desc: Restore legacy CSV events on tachyon
+    preconditions:
+      - sh: '{{if or .FROSTBYTE_CSV .LABELMAKER_CSV}}true{{else}}false{{end}}'
+        msg: Provide FROSTBYTE_CSV or LABELMAKER_CSV
+    cmd: |
+      set -eu
+      {{if .FROSTBYTE_CSV}}
+      DOCKER_HOST=ssh://root@10.4.1.4 CONTAINER=kitchenstack-postgres \
+        bash common/backup/event-restore.sh frostbyte {{shellQuote .FROSTBYTE_CSV}}
+      {{end}}
+      {{if .LABELMAKER_CSV}}
+      DOCKER_HOST=ssh://root@10.4.1.4 CONTAINER=kitchenstack-postgres \
+        bash common/backup/event-restore.sh labelmaker {{shellQuote .LABELMAKER_CSV}}
+      {{end}}
 
   migrate:
-    desc: Run all migration scripts on the Pi
-    dir: deploy
-    cmd: ansible-playbook migrate.yml
+    desc: Run one-time application migrations on tachyon
+    cmd: |
+      set -euo pipefail
+      for migration in common/migrations/*.sh; do
+        {
+          printf '%s\n' \
+            'set -euo pipefail' \
+            'psql() { docker exec kitchenstack-postgres psql -X -U kitchen_user -d kitchen_db "$@"; }' \
+            'export STORAGE_URL=http://127.0.0.1:17070'
+          cat "$migration"
+        } | ssh root@10.4.1.4 bash -se
+      done
 
   dev:
     desc: Start dev environment with hot reloading

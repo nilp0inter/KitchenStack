@@ -1,17 +1,16 @@
 [Unit]
-Description=Kitchen Management Stack
-After=docker.service
-Requires=docker.service
+Description=KitchenStack Printer Service
+After=docker.service kitchen-printer-firewall.service
+Requires=docker.service kitchen-printer-firewall.service
+PartOf=docker.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory={{ repo_path }}
-Environment=SOPS_AGE_KEY_FILE=/home/{{ ansible_user }}/.config/sops/age/keys.txt
-ExecStartPre=/usr/bin/bash -c 'sops -d .env.prod > /tmp/.env.decrypted'
-ExecStart=/usr/bin/docker compose --env-file /tmp/.env.decrypted -f docker-compose.yml -f docker-compose.secrets.yml -f docker-compose.prod.yml up -d --remove-orphans
-ExecStartPost=/usr/bin/rm -f /tmp/.env.decrypted
-ExecStop=/usr/bin/docker compose -f docker-compose.yml -f docker-compose.prod.yml down
+Environment=PRINTER_BIND_ADDRESS={{ printer_bind_address }}
+ExecStart=/usr/bin/docker compose -p kitchenstack -f docker-compose.printer.yml up -d printer_service
+ExecStop=/usr/bin/docker compose -p kitchenstack -f docker-compose.printer.yml stop printer_service
 
 [Install]
 WantedBy=multi-user.target

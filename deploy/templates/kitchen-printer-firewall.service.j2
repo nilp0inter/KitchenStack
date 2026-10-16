@@ -1,0 +1,13 @@
+[Unit]
+Description=KitchenStack printer firewall
+Before=docker.service kitchen.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/kitchen-printer-firewall
+ExecReload=/usr/local/libexec/kitchen-printer-firewall
+
+[Install]
+WantedBy=multi-user.target

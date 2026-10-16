@@ -4,3 +4,5 @@ all:
       ansible_host: KitchenLabelPrinter.local
       ansible_user: nil
       repo_path: /home/nil/KitchenStack
+      printer_bind_address: "10.40.8.32"
+      printer_allowed_source: "10.4.1.4"
